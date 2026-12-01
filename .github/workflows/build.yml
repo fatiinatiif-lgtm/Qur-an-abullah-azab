@@ -1,0 +1,80 @@
+name: Build Quran Azab APK
+
+# يشتغل يدويًا فقط: Actions > Build Quran Azab APK > Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project zip (if uploaded as a zip)
+        run: |
+          if [ -f quran_azab_code.zip ]; then
+            unzip -o -q quran_azab_code.zip
+          fi
+          test -f pubspec.yaml || (echo "pubspec.yaml not found - upload quran_azab_code.zip to the repo root" && exit 1)
+
+      - name: Unpack offline audio (12 kbps)
+        run: |
+          mkdir -p assets/audio
+          if ls q12_part*.bin >/dev/null 2>&1; then
+            cat q12_part*.bin | tar -x -C assets/audio
+          fi
+          echo "Offline audio files: $(ls assets/audio/*.opus 2>/dev/null | wc -l) of 114"
+
+      - name: Publish online audio (24 kbps) as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ls q24_part*.bin >/dev/null 2>&1; then
+            COUNT=$(gh release view audio24 --json assets --jq '.assets | length' 2>/dev/null || echo 0)
+            if [ "$COUNT" -ge 114 ]; then
+              echo "Release audio24 already has $COUNT files - skipping upload"
+            else
+              mkdir -p /tmp/a24
+              cat q24_part*.bin | tar -x -C /tmp/a24
+              echo "Uploading $(ls /tmp/a24/*.opus | wc -l) files"
+              if gh release view audio24 >/dev/null 2>&1; then
+                gh release upload audio24 /tmp/a24/*.opus --clobber
+              else
+                gh release create audio24 /tmp/a24/*.opus --title "audio24" --notes "24 kbps recitation files"
+              fi
+            fi
+          else
+            echo "No q24_part files found - skipping release upload"
+          fi
+
+      - name: Set download link to this repository
+        run: sed -i "s#OWNER/REPO#${GITHUB_REPOSITORY}#g" lib/config.dart
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Android platform
+        run: flutter create --org com.abdullahazab --project-name quran_azab --platforms android .
+
+      - name: Patch Android (permissions, service, icon, name)
+        run: python3 tools/patch_android.py
+
+      - run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quran-azab-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
