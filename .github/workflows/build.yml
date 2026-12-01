@@ -20,6 +20,14 @@ jobs:
           fi
           test -f pubspec.yaml || (echo "pubspec.yaml not found - upload quran_azab_code.zip to the repo root" && exit 1)
 
+      - name: Download Arabic fonts (Amiri, Aref Ruqaa)
+        run: |
+          mkdir -p assets/fonts
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL --retry 3 -o assets/fonts/Amiri-Regular.ttf $B/amiri/Amiri-Regular.ttf
+          curl -fsSL --retry 3 -o assets/fonts/Amiri-Bold.ttf $B/amiri/Amiri-Bold.ttf
+          curl -fsSL --retry 3 -o assets/fonts/ArefRuqaa-Bold.ttf $B/arefruqaa/ArefRuqaa-Bold.ttf
+
       - name: Unpack offline audio (12 kbps)
         run: |
           mkdir -p assets/audio
